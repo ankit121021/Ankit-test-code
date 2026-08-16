@@ -1,9 +1,9 @@
-rgs= {
-    rg1 = {
-  
-  name = "rg-csson-ankit"
-  location = "Korea Central"
-}
+rgs = {
+  rg1 = {
+
+    name     = "rg-csson-ankit"
+    location = "Korea Central"
+  }
 }
 
 vnet = {
@@ -24,7 +24,7 @@ subnet = {
     virtual_network_name = "vnet-csson"
     address_prefixes     = ["10.0.1.0/24"]
   }
-     subnet2 = {
+  subnet2 = {
 
     name                 = "backend-subnet"
     resource_group_name  = "rg-csson-ankit"
@@ -32,4 +32,4 @@ subnet = {
     address_prefixes     = ["10.0.2.0/24"]
   }
 
-  }
+}

@@ -1,0 +1,93 @@
+name: "Terraform CI"
+
+on:
+  push:
+    branches:
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'environment/prod/**'
+      - 'module/**'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  # Feature branch push hote hi Auto PR raise karne ka step
+  create-pr:
+    if: startsWith(github.ref, 'refs/heads/feature/') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Create Pull Request & Assign Reviewer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH_NAME="${GITHUB_REF#refs/heads/}"
+          
+          # Check agar PR pehle se open nahi hai
+          EXISTING_PR=$(gh pr list --head "$BRANCH_NAME" --base main --state open --json number -q '.[0].number')
+          
+          if [ -z "$EXISTING_PR" ]; then
+            echo "Creating PR for $BRANCH_NAME..."
+            gh pr create \
+              --title "Terraform Deployment: $BRANCH_NAME" \
+              --body "Automated Pull Request raised from $BRANCH_NAME. Reviewer assigned: @tktusharkumar95-png" \
+              --base main \
+              --head "$BRANCH_NAME" \
+              --reviewer "tktusharkumar95-png"
+          else
+            echo "PR #$EXISTING_PR already exists for $BRANCH_NAME."
+          fi
+
+  # Pull Request par Security Scan + Terraform Plan
+  ci-pipeline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: environment/prod
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 1. Gitleaks Secret Scanner
+      - name: Run Gitleaks Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 2. Setup Terraform
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.8.0
+
+      # 3. Azure / Cloud Credentials (Secrets se load karein)
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      # 4. Terraform Init
+      - name: Terraform Init
+        run: terraform init
+
+      # 5. Terraform Format & Validate
+      - name: Terraform Format Check
+        run: terraform fmt -check
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      # 6. Terraform Plan
+      - name: Terraform Plan
+        run: terraform plan -no-color
